@@ -4,19 +4,27 @@ from django.db import models
 
 # === МОДЕЛЬ КУРСА ===
 class Course(models.Model):
-    """Модель учебного курса."""
+    """Модель учебного курса с поддержкой соавторства."""
 
     title = models.CharField(max_length=255, verbose_name='Название')
     # указываем в какую папку сохраняется картинка-превью
     preview = models.ImageField(upload_to='materials/courses/', blank=True, null=True, verbose_name='Превью')
     description = models.TextField(blank=True, null=True, verbose_name='Описание')
-    # связь с пользователем-владельцем курса
+    # главный модератор / владелец курса (в работе: возможность править все уроки и передавать статус соавтору)
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,  # при удалении пользователя сохраняем курс
         blank=True,
         null=True,
-        verbose_name='Владелец',
+        related_name='owned_courses',
+        verbose_name='Главный автор (владелец)',
+    )
+    # команда соавторов курса
+    coauthors = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name='coauthored_courses',
+        verbose_name='Соавторы курса',
     )
     # авто-обновление даты при каждом сохранении
     updated_at = models.DateTimeField(auto_now=True, verbose_name='Дата обновления')
@@ -39,22 +47,30 @@ class Lesson(models.Model):
     description = models.TextField(blank=True, null=True, verbose_name='Описание')
     # указываем в какую папку сохраняется картинка-превью
     preview = models.ImageField(upload_to='materials/lessons/', blank=True, null=True, verbose_name='Превью')
-    # и ссылки на видео (URLField проверяет формат ссылки)
+    # ссылки на видео (URLField проверяет формат ссылки)
     video_url = models.URLField(blank=True, null=True, verbose_name='Ссылка на видео')
     # связываем уроки с курсом
     course = models.ForeignKey(
         Course,
-        on_delete=models.CASCADE,  # при удалении курса - все его уроки тоже удаляются
+        on_delete=models.CASCADE,  # курс удаляется со всеми уроками
         related_name='lessons',  # позволяет с курса достать уроки
         verbose_name='Курс',
     )
-    # связь с пользователем-владельцем уроков
+    # основной автор урока
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,  # при удалении пользователя уроки сохраняются, обнуляем поле.
+        on_delete=models.SET_NULL,  # при удалении пользователя уроки сохраняются
         blank=True,
         null=True,
-        verbose_name='Владелец',
+        related_name='owned_lessons',
+        verbose_name='Автор урока',
+    )
+    # соавторы урока (добавляются по осознанному выбору при редактировании)
+    contributors = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name='contributed_lessons',
+        verbose_name='Соавторы урока',
     )
 
     # человекочитаемые названия модели в админке

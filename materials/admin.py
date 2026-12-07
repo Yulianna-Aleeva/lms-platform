@@ -14,6 +14,8 @@ class CourseAdmin(admin.ModelAdmin):
     list_select_related = ('owner',)
     # фильтр в боковой панели
     list_filter = ('owner',)
+    # виджет-фильтр для соавторов (вместо двойного списка)
+    filter_horizontal = ('coauthors',)
     # свежие курсы сверху
     ordering = ('-updated_at',)
     # поля для поиска в админке
