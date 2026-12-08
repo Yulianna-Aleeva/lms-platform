@@ -3,7 +3,6 @@ from rest_framework import generics
 from users.models import User
 from users.serializers import UserSerializer
 
-# Create your views here.
 
 # === КОНТРОЛЛЕР ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ ===
 class UserRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
@@ -11,6 +10,7 @@ class UserRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
     Использован RetrieveUpdateAPIView (расширение UpdateAPIView), чтобы удобно видеть текущие данные перед правкой."""
 
     # выборка всех пользователей для поиска нужного профиля по pk
+    # TODO: закрыть доступ через permissions.py (разрешить правку только владельцу профиля)
     queryset = User.objects.all()
     # сериализатор с безопасным набором полей профиля
     serializer_class = UserSerializer
