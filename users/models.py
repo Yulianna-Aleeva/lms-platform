@@ -1,5 +1,8 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.utils import timezone
+
+from materials.models import Course, Lesson
 
 
 # === МЕНЕДЖЕР ПОЛЬЗОВАТЕЛЕЙ ===
@@ -70,3 +73,58 @@ class User(AbstractUser):
     # отображение названия Пользователя
     def __str__(self):
         return self.email
+
+
+# === МОДЕЛЬ ПЛАТЕЖЕЙ ===
+class Payment(models.Model):
+    """Модель оплаты курса или отдельного урока пользователем."""
+
+    # варианты способа оплаты (значение в БД, отображаемое название)
+    PAYMENT_METHOD_CHOICES = (
+        ('cash', 'Наличные'),
+        ('transfer', 'Перевод на счёт'),
+    )
+
+    # связь с пользователем позволит достать все платежи из профиля
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='payments',
+        verbose_name='Пользователь',
+    )
+    # не используем auto_now_add, чтобы задавать разные даты в фикстуре для проверки сортировки
+    payment_date = models.DateTimeField(default=timezone.now, verbose_name='Дата оплаты')
+    # оплаченный курс (необязательно, если оплачен отдельный урок)
+    paid_course = models.ForeignKey(
+        Course,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='payments',
+        verbose_name='Оплаченный курс',
+    )
+    # оплаченный урок (необязательно, если оплачен целый курс)
+    paid_lesson = models.ForeignKey(
+        Lesson,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='payments',
+        verbose_name='Оплаченный урок',
+    )
+    amount = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Сумма оплаты')
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PAYMENT_METHOD_CHOICES,
+        verbose_name='Способ оплаты',
+    )
+
+    class Meta:
+        verbose_name = 'Платёж'
+        verbose_name_plural = 'Платежи'
+        # по умолчанию сортируем от свежих платежей к старым
+        ordering = ('-payment_date',)
+
+    def __str__(self):
+        target = self.paid_course or self.paid_lesson or 'Без привязки'
+        return f'{self.user} — {target} ({self.amount})'
