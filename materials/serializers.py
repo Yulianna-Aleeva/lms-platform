@@ -1,11 +1,12 @@
 from rest_framework import serializers
 
 from materials.models import Course, Lesson
+from materials.validators import VideoUrlValidator
 
 
 # === СЕРИАЛИЗАТОР УРОКА ===
 class LessonSerializer(serializers.ModelSerializer):
-    """Сериализатор урока с поддержкой отметки соавторства при редактировании."""
+    """Сериализатор урока с валидацией видеоссылок и отметкой соавторства."""
 
     is_coauthor = serializers.BooleanField(default=False, write_only=True, required=False)
 
@@ -15,6 +16,12 @@ class LessonSerializer(serializers.ModelSerializer):
         fields = '__all__'
         # поля только для чтения: отдаём в ответе, но игнорируем при отправке данных
         read_only_fields = ('owner', 'contributors')
+        # проверяем ссылки во всех текстовых полях и поле видеоссылки урока
+        validators = [
+            VideoUrlValidator(field='video_url'),
+            VideoUrlValidator(field='title'),
+            VideoUrlValidator(field='description'),
+        ]
 
     def update(self, instance, validated_data):
         """Обновляет урок и фиксирует текущего редактора в соавторах только при включённой галочке."""
@@ -48,6 +55,11 @@ class CourseSerializer(serializers.ModelSerializer):
         fields = '__all__'
         # поля только для чтения: отдаём в ответе, но игнорируем при отправке данных
         read_only_fields = ('owner', 'coauthors', 'updated_at')
+        # запрещаем сторонние ссылки в названии и описании курса
+        validators = [
+            VideoUrlValidator(field='title'),
+            VideoUrlValidator(field='description'),
+        ]
 
     def get_lessons_count(self, instance) -> int:
         """Возвращает количество уроков, привязанных к курсу."""
