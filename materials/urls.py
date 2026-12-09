@@ -13,6 +13,7 @@ from materials.views import (
     CourseViewSet,
     LessonListCreateAPIView,
     LessonRetrieveUpdateDestroyAPIView,
+    SubscriptionAPIView,
 )
 
 app_name = 'materials'
@@ -21,9 +22,9 @@ app_name = 'materials'
 router = DefaultRouter()
 router.register(r'courses', CourseViewSet, basename='courses')
 
-# === МАРШРУТЫ ПРИЛОЖЕНИЯ ===
+# === МАРШРУТЫ ПРИЛОЖЕНИЯ MATERIALS ===
 urlpatterns = [
-    *router.urls,
-    path('lessons/', LessonListCreateAPIView.as_view(), name='lesson_list_create'),
+    path('lessons/', LessonListCreateAPIView.as_view(), name='lesson_list'),
     path('lessons/<int:pk>/', LessonRetrieveUpdateDestroyAPIView.as_view(), name='lesson_detail'),
-]
+    path('subscriptions/', SubscriptionAPIView.as_view(), name='subscription_toggle'),
+] + router.urls

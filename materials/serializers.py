@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from materials.models import Course, Lesson
+from materials.models import Course, Lesson, Subscription
 from materials.validators import VideoUrlValidator
 
 
@@ -42,12 +42,13 @@ class LessonSerializer(serializers.ModelSerializer):
 
 # === СЕРИАЛИЗАТОР КУРСА ===
 class CourseSerializer(serializers.ModelSerializer):
-    """Сериализатор учебного курса с количеством уроков и их полным списком."""
+    """Сериализатор учебного курса с количеством уроков, их списком и признаком подписки."""
 
     # вычисляемое поле для подсчёта количества уроков в курсе
     lessons_count = serializers.SerializerMethodField()
     # вложенный сериализатор для вывода всех уроков курса (имя совпадает с related_name='lessons')
     lessons = LessonSerializer(many=True, read_only=True)
+    is_subscribed = serializers.SerializerMethodField()
 
     class Meta:
         model = Course
@@ -64,3 +65,11 @@ class CourseSerializer(serializers.ModelSerializer):
     def get_lessons_count(self, instance) -> int:
         """Возвращает количество уроков, привязанных к курсу."""
         return instance.lessons.count()
+
+    def get_is_subscribed(self, instance) -> bool:
+        """Возвращает True, если текущий пользователь подписан на обновления курса."""
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated:
+            return Subscription.objects.filter(user=user, course=instance).exists()
+        return False
