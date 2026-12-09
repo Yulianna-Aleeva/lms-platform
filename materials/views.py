@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from materials.models import Course, Lesson, Subscription
+from materials.paginators import MaterialsPagination
 from materials.permissions import (
     IsCourseOwner,
     IsCourseOwnerOrCoauthor,
@@ -36,6 +37,7 @@ class CourseViewSet(viewsets.ModelViewSet):
     """CRUD по курсам с разграничением прав (модератор, владелец, соавтор) и управлением командой."""
 
     serializer_class = CourseSerializer
+    pagination_class = MaterialsPagination
 
     def get_queryset(self):
         """Модератор видит все курсы; пользователь — только свои и те, где он соавтор."""
@@ -111,6 +113,7 @@ class LessonListCreateAPIView(generics.ListCreateAPIView):
     """GET — список доступных уроков, POST — создание нового (запрещено модераторам)."""
 
     serializer_class = LessonSerializer
+    pagination_class = MaterialsPagination
 
     def get_queryset(self):
         """Модератор видит все уроки; пользователь — свои или уроки своих/соавторских курсов."""
