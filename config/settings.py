@@ -20,6 +20,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'django_filters',
+    'drf_spectacular',
     'users',
     'materials',
 ]
@@ -88,3 +90,16 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # === КАСТОМНАЯ МОДЕЛЬ ПОЛЬЗОВАТЕЛЯ ===
 AUTH_USER_MODEL = 'users.User'
+
+# === НАСТРОЙКИ DRF ===
+REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+# === НАСТРОЙКИ ДОКУМЕНТАЦИИ SWAGGER / REDOC ===
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'LuMeNeXuS — LMS API',
+    'DESCRIPTION': 'Документация API образовательной платформы «Novum Xenium»',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+}

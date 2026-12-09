@@ -1,45 +1,35 @@
 # Проект "LuMeNeXuS"
 
-LMS-платформа для онлайн-обучения и размещения курсов и полезных материалов.
+LMS-платформа для онлайн-обучения и размещения курсов.
 
 **L·M·S** — *Lumen Mentis Seminarium* — «Там, где разум находит свет»  
 **N·X** — *Novum Xenium* — «Дар каждому гостю»
 
-## Стек
+## Быстрый запуск
 
-Python 3.10+, Django 5.x, Django REST Framework, PostgreSQL, Poetry.
+1. Клонируйте репозиторий: `git clone https://github.com/Yulianna-Aleeva/lms-platform.git`
+2. Установите зависимости: `poetry install && poetry shell`
+3. Настройте файл окружения `.env` на основе [.env.example](.env.example).
+4. Выполните миграции и создайте суперпользователя: `python manage.py migrate` и `python manage.py createsuperuser`.
+5. Запустите сервер: `python manage.py runserver`.
 
-## Установка и запуск
+## Эндпоинты API
 
-1. Клонируйте репозиторий:
+Базовый адрес: `http://127.0.0.1:8000`
 
-```sh
-git clone https://github.com/Yulianna-Aleeva/lms-platform.git
-cd lms-platform
-```
-
-2. Установите зависимости:
-
-```sh
-poetry install
-```
-
-3. Скопируйте `.env.example` в `.env` и заполните параметры подключения к PostgreSQL (`lms_db`).
-
-4. Примените миграции и запустите сервер:
-
-```sh
-python manage.py migrate
-python manage.py runserver
-```
-
-## Эндпоинты API (Этап 1 — доступ открыт для тестирования)
-
-- `GET /admin/` — административная панель Django
-- `GET /api/` — корень API (`Api Root`)
-- `CRUD /api/courses/` — курсы (`CourseViewSet`)
-- `CRUD /api/lessons/` — уроки (`ListCreate` / `RetrieveUpdateDestroy`)
-- `GET, PUT, PATCH /api/users/<id>/` — просмотр и редактирование профиля
+| Метод                           | Путь                 | Описание                                        |
+|:--------------------------------|:---------------------|:------------------------------------------------|
+| `GET`                           | `/admin/`            | Административная панель Django                  |
+| `GET`                           | `/api/`              | Корень API (`Api Root`)                         |
+| `GET`                           | `/api/docs/`         | Интерактивная документация Swagger UI           |
+| `GET`                           | `/api/redoc/`        | Документация API в формате ReDoc                |
+| `GET`                           | `/api/schema/`       | Схема OpenAPI (YAML/JSON)                       |
+| `GET`, `POST`                   | `/api/courses/`      | Список курсов (с уроками) и создание курса      |
+| `GET`, `PUT`, `PATCH`, `DELETE` | `/api/courses/<id>/` | Детальная карточка, обновление и удаление курса |
+| `GET`, `POST`                   | `/api/lessons/`      | Список всех уроков и создание нового урока      |
+| `GET`, `PUT`, `PATCH`, `DELETE` | `/api/lessons/<id>/` | Детальная карточка, обновление и удаление урока |
+| `GET`, `PUT`, `PATCH`           | `/api/users/<id>/`   | Просмотр и редактирование профиля пользователя  |
+| `GET`                           | `/api/payments/`     | Список платежей с фильтрацией и сортировкой     |
 
 ## Лицензия
 
