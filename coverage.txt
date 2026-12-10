@@ -7,10 +7,11 @@ materials\models.py           36      3    92%
 materials\paginators.py        5      0   100%
 materials\permissions.py      17      0   100%
 materials\serializers.py      40      1    98%
-materials\tests.py           110      1    99%
+materials\tasks.py            13      1    92%
+materials\tests.py           130     16    88%
 materials\urls.py              7      0   100%
 materials\validators.py       18      1    94%
-materials\views.py           105     22    79%
+materials\views.py           118     26    78%
 users\__init__.py              0      0   100%
 users\admin.py                16      0   100%
 users\apps.py                  4      0   100%
@@ -18,7 +19,8 @@ users\models.py               61      9    85%
 users\permissions.py           6      0   100%
 users\serializers.py          41      2    95%
 users\services.py             16      0   100%
-users\tests.py                89      0   100%
+users\tasks.py                10      0   100%
+users\tests.py               102      0   100%
 users\urls.py                  5      0   100%
 users\views.py                65      7    89%
 ----------------------------------------------

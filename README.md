@@ -17,8 +17,9 @@ LMS-платформа для онлайн-обучения и размещен�
 ## Быстрый запуск
 
 1. Клонируйте репозиторий: `git clone https://github.com/Yulianna-Aleeva/lms-platform.git`
-2. Установите зависимости: `poetry install && poetry shell` (или через `pip install -r requirements.txt`).
-3. Настройте файл окружения `.env` на основе [.env.example](.env.example).
+2. Установите зависимости: `poetry install` и активируйте окружение `poetry env activate` (или через
+   `pip install -r requirements.txt`).
+3. Создайте файл `.env` в корне проекта по шаблону [.env.example](.env.example) (список переменных см. в разделе ниже).
 4. Выполните миграции и загрузите базовые фикстуры (при необходимости):
    ```sh
    python manage.py migrate

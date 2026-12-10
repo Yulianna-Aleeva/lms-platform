@@ -1,8 +1,12 @@
 from django.contrib.auth.models import Group
 from django.urls import reverse
+from django.utils import timezone
+
 from rest_framework import status
 from rest_framework.test import APITestCase
+from unittest.mock import patch
 
+from datetime import timedelta
 from materials.models import Course, Lesson, Subscription
 from users.models import User
 
@@ -192,3 +196,30 @@ class MaterialsAPITestCase(APITestCase):
         add_url = reverse('materials:courses-add-coauthor', kwargs={'pk': new_course_id})
         response = self.client.post(add_url, {'user_id': self.other_user.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    @patch('materials.views.send_course_update_email.delay')
+    def test_course_update_triggers_email_after_4_hours(self, mock_delay):
+        """Тестирование вызова рассылки только если курс не обновлялся более 4 часов."""
+        self.client.force_authenticate(user=self.owner)
+        course_url = reverse('materials:courses-detail', kwargs={'pk': self.course.pk})
+        lesson_url = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
+
+        # 1. Курс только что создан (< 4 часов) — задача не вызывается
+        self.client.patch(course_url, {'title': 'Свежее обновление курса'})
+        mock_delay.assert_not_called()
+
+        # 2. Сдвигаем updated_at курса на 5 часов назад (> 4 часов) — задача вызывается
+        Course.objects.filter(pk=self.course.pk).update(updated_at=timezone.now() - timedelta(hours=5))
+        self.client.patch(lesson_url, {'title': 'Обновление урока спустя 5 часов'})
+        mock_delay.assert_called_once_with(self.course.pk)
+
+    def test_send_course_update_email_task(self):
+        """Тестирование самой Celery-задачи отправки писем подписчикам курса."""
+        from django.core import mail
+        from materials.tasks import send_course_update_email
+
+        Subscription.objects.create(user=self.other_user, course=self.course)
+        send_course_update_email(self.course.pk)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(self.other_user.email, mail.outbox[0].to)
