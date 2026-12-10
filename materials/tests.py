@@ -1,3 +1,190 @@
-from django.test import TestCase
+from django.contrib.auth.models import Group
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
 
-# Create your tests here.
+from materials.models import Course, Lesson, Subscription
+from users.models import User
+
+
+# === ТЕСТЫ КУРСОВ, УРОКОВ, ВАЛИДАЦИИ, ПРАВ ДОСТУПА И ПОДПИСОК ===
+class MaterialsAPITestCase(APITestCase):
+    """Тестирование CRUD курсов и уроков, валидатора ссылок, подписок и ролей пользователей."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(email='owner@test.ru', password='Password123')
+        self.other_user = User.objects.create_user(email='other@test.ru', password='Password123')
+        self.coauthor = User.objects.create_user(email='coauthor@test.ru', password='Password123')
+        self.moderator = User.objects.create_user(email='moder@test.ru', password='Password123')
+
+        moder_group, _ = Group.objects.get_or_create(name='moderators')
+        self.moderator.groups.add(moder_group)
+
+        self.course = Course.objects.create(
+            title='Базовый курс по Python',
+            description='Описание курса',
+            owner=self.owner,
+        )
+        self.course.coauthors.add(self.coauthor)
+
+        self.lesson = Lesson.objects.create(
+            title='Урок 1: Введение',
+            description='Текст урока',
+            video_url='https://youtube.com',
+            course=self.course,
+            owner=self.owner,
+        )
+
+    def test_lesson_crud_owner(self):
+        """Тестирование полного CRUD уроков от имени владельца и разрешённых доменов."""
+        self.client.force_authenticate(user=self.owner)
+        list_url = reverse('materials:lesson_list')
+
+        # 1. Создание с разрешённой ссылкой rutube.ru
+        data = {
+            'title': 'Урок 2: Модели',
+            'description': 'Описание второго урока',
+            'video_url': 'https://rutube.ru',
+            'course': self.course.pk,
+        }
+        response = self.client.post(list_url, data)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        # Позитивный кейс: создание с разрешённой ссылкой vkvideo.ru
+        vk_data = {
+            'title': 'Урок 3: Сериализаторы',
+            'video_url': 'https://vkvideo.ru',
+            'course': self.course.pk,
+        }
+        vk_resp = self.client.post(list_url, vk_data)
+        self.assertEqual(vk_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Lesson.objects.count(), 3)
+
+        # 2. Список с пагинацией (GET)
+        response = self.client.get(list_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 3)
+
+        # 3. Просмотр одного урока (GET)
+        detail_url = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
+        response = self.client.get(detail_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['title'], self.lesson.title)
+
+        # 4. Обновление урока (PATCH)
+        response = self.client.patch(detail_url, {'title': 'Обновлённый урок 1'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['title'], 'Обновлённый урок 1')
+
+        # 5. Удаление урока (DELETE)
+        response = self.client.delete(detail_url)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(Lesson.objects.count(), 2)
+
+    def test_lesson_invalid_video_url(self):
+        """Тестирование ошибки валидации при передаче запрещённой ссылки."""
+        self.client.force_authenticate(user=self.owner)
+        list_url = reverse('materials:lesson_list')
+        data = {
+            'title': 'Урок с плохой ссылкой',
+            'video_url': 'https://example.com',
+            'course': self.course.pk,
+        }
+        response = self.client.post(list_url, data)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('video_url', response.data)
+
+    def test_permissions_other_user_and_anonymous(self):
+        """Тестирование запрета доступа для анонима и постороннего пользователя к урокам и курсам."""
+        lesson_url = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
+        course_url = reverse('materials:courses-detail', kwargs={'pk': self.course.pk})
+
+        # Анонимный пользователь получает 401
+        self.assertEqual(self.client.get(lesson_url).status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.get(course_url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Посторонний пользователь получает 403 при попытке просмотра и правки урока и курса
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self.client.get(lesson_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.patch(lesson_url, {'title': 'Взлом'}).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.delete(lesson_url).status_code, status.HTTP_403_FORBIDDEN)
+
+        self.assertEqual(self.client.get(course_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.patch(course_url, {'title': 'Взлом курса'}).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.delete(course_url).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_permissions_moderator(self):
+        """Тестирование прав модератора для уроков и курсов."""
+        self.client.force_authenticate(user=self.moderator)
+        lesson_list = reverse('materials:lesson_list')
+        lesson_detail = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
+        course_list = reverse('materials:courses-list')
+        course_detail = reverse('materials:courses-detail', kwargs={'pk': self.course.pk})
+
+        # Уроки: создание и удаление запрещены (403), просмотр и правка разрешены (200)
+        self.assertEqual(
+            self.client.post(lesson_list, {'title': 'Новый', 'course': self.course.pk}).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(self.client.get(lesson_detail).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(lesson_detail, {'title': 'Правка модератора'}).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.delete(lesson_detail).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Курсы: создание и удаление запрещены (403), просмотр и правка разрешены (200)
+        self.assertEqual(self.client.post(course_list, {'title': 'Курс модератора'}).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(course_detail).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(course_detail, {'title': 'Курс изменён модератором'}).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.delete(course_detail).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_coauthor_checkbox_logic(self):
+        """Тестирование осознанной галочки соавторства is_coauthor при редактировании урока."""
+        self.client.force_authenticate(user=self.coauthor)
+        detail_url = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
+
+        response = self.client.patch(detail_url, {'title': 'Правка соавтора', 'is_coauthor': True})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn(self.coauthor.pk, response.data['contributors'])
+
+    def test_subscription_toggle_and_course_flag(self):
+        """Тестирование добавления/удаления подписки и флага is_subscribed в карточке курса."""
+        self.client.force_authenticate(user=self.owner)
+        sub_url = reverse('materials:subscription_toggle')
+        course_url = reverse('materials:courses-detail', kwargs={'pk': self.course.pk})
+
+        course_resp = self.client.get(course_url)
+        self.assertFalse(course_resp.data['is_subscribed'])
+
+        response = self.client.post(sub_url, {'course_id': self.course.pk})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['message'], 'подписка добавлена')
+        self.assertTrue(Subscription.objects.filter(user=self.owner, course=self.course).exists())
+
+        course_resp = self.client.get(course_url)
+        self.assertTrue(course_resp.data['is_subscribed'])
+
+        response = self.client.post(sub_url, {'course_id': self.course.pk})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['message'], 'подписка удалена')
+        self.assertFalse(Subscription.objects.filter(user=self.owner, course=self.course).exists())
+
+    def test_courses_crud_nested_lessons_and_coauthors(self):
+        """Тестирование вывода lessons_count, вложенных уроков, CRUD курсов и соавторов."""
+        self.client.force_authenticate(user=self.owner)
+        detail_url = reverse('materials:courses-detail', kwargs={'pk': self.course.pk})
+
+        # Проверяем lessons_count и вложенный список lessons в ответе курса
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_resp.data['lessons_count'], 1)
+        self.assertEqual(len(detail_resp.data['lessons']), 1)
+        self.assertEqual(detail_resp.data['lessons'][0]['title'], self.lesson.title)
+
+        # Создание нового курса и добавление соавтора
+        list_url = reverse('materials:courses-list')
+        response = self.client.post(list_url, {'title': 'Новый курс', 'description': 'Описание'})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        new_course_id = response.data['id']
+
+        add_url = reverse('materials:courses-add-coauthor', kwargs={'pk': new_course_id})
+        response = self.client.post(add_url, {'user_id': self.other_user.pk})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
