@@ -103,15 +103,16 @@ class MaterialsAPITestCase(APITestCase):
         self.assertEqual(self.client.get(lesson_url).status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(self.client.get(course_url).status_code, status.HTTP_401_UNAUTHORIZED)
 
-        # Посторонний пользователь получает 403 при попытке просмотра и правки урока и курса
+        # Посторонний пользователь получает 403 при попытке просмотра, правки и удаления чужого урока
         self.client.force_authenticate(user=self.other_user)
         self.assertEqual(self.client.get(lesson_url).status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.patch(lesson_url, {'title': 'Взлом'}).status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.delete(lesson_url).status_code, status.HTTP_403_FORBIDDEN)
 
-        self.assertEqual(self.client.get(course_url).status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.client.patch(course_url, {'title': 'Взлом курса'}).status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.client.delete(course_url).status_code, status.HTTP_403_FORBIDDEN)
+        # Чужой курс отфильтрован из выборки пользователя, поэтому сервер возвращает 404
+        self.assertEqual(self.client.get(course_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.patch(course_url, {'title': 'Взлом курса'}).status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.delete(course_url).status_code, status.HTTP_404_NOT_FOUND)
 
     def test_permissions_moderator(self):
         """Тестирование прав модератора для уроков и курсов."""
@@ -127,13 +128,16 @@ class MaterialsAPITestCase(APITestCase):
             status.HTTP_403_FORBIDDEN,
         )
         self.assertEqual(self.client.get(lesson_detail).status_code, status.HTTP_200_OK)
-        self.assertEqual(self.client.patch(lesson_detail, {'title': 'Правка модератора'}).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(lesson_detail, {'title': 'Правка модератора'}).status_code,
+                         status.HTTP_200_OK)
         self.assertEqual(self.client.delete(lesson_detail).status_code, status.HTTP_403_FORBIDDEN)
 
         # Курсы: создание и удаление запрещены (403), просмотр и правка разрешены (200)
-        self.assertEqual(self.client.post(course_list, {'title': 'Курс модератора'}).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.post(course_list, {'title': 'Курс модератора'}).status_code,
+                         status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.get(course_detail).status_code, status.HTTP_200_OK)
-        self.assertEqual(self.client.patch(course_detail, {'title': 'Курс изменён модератором'}).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.patch(course_detail, {'title': 'Курс изменён модератором'}).status_code,
+                         status.HTTP_200_OK)
         self.assertEqual(self.client.delete(course_detail).status_code, status.HTTP_403_FORBIDDEN)
 
     def test_coauthor_checkbox_logic(self):

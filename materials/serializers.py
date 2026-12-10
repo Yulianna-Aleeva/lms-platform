@@ -23,6 +23,11 @@ class LessonSerializer(serializers.ModelSerializer):
             VideoUrlValidator(field='description'),
         ]
 
+    def create(self, validated_data):
+        """Удаляет служебный флаг is_coauthor перед созданием экземпляра урока в БД."""
+        validated_data.pop('is_coauthor', False)
+        return super().create(validated_data)
+
     def update(self, instance, validated_data):
         """Обновляет урок и фиксирует текущего редактора в соавторах только при включённой галочке."""
         is_coauthor = validated_data.pop('is_coauthor', False)
