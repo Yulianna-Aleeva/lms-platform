@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'django_filters',
     'drf_spectacular',
+    'corsheaders',
     'users',
     'materials',
 ]
@@ -31,6 +32,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -117,3 +119,15 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
+
+# === НАСТРОЙКИ CORS ===
+CORS_ALLOWED_ORIGINS = [
+    os.getenv('CORS_ALLOWED_ORIGIN', 'http://localhost:8000'),
+]
+CSRF_TRUSTED_ORIGINS = [
+    os.getenv('CORS_ALLOWED_ORIGIN', 'http://localhost:8000'),
+]
+CORS_ALLOW_ALL_ORIGINS = False
+
+# === НАСТРОЙКИ ПЛАТЕЖНОЙ СИСТЕМЫ STRIPE ===
+STRIPE_API_KEY = os.getenv('STRIPE_API_KEY', '')
