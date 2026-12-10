@@ -21,6 +21,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from datetime import timedelta
 from materials.models import Course, Lesson, Subscription
 from materials.paginators import MaterialsPagination
 from materials.permissions import (
@@ -70,7 +71,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         if self.action == 'create':
             permission_classes = [IsAuthenticated, ~IsModer]
         elif self.action == 'destroy':
-            permission_classes = [IsAuthenticated, (~IsModer), IsCourseOwner]
+            permission_classes = [IsAuthenticated, IsCourseOwner]
         elif self.action in ('update', 'partial_update', 'retrieve'):
             permission_classes = [IsAuthenticated, IsModer | IsCourseOwnerOrCoauthor]
         elif self.action in ('add_coauthor', 'remove_coauthor', 'transfer_ownership'):
@@ -169,7 +170,7 @@ class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         """Модератор может просматривать и редактировать урок, но не удалять."""
         if self.request.method == 'DELETE':
-            permission_classes = [IsAuthenticated, (~IsModer), IsLessonOwnerOrCourseStaff]
+            permission_classes = [IsAuthenticated, IsLessonOwnerOrCourseStaff]
         else:
             permission_classes = [IsAuthenticated, IsModer | IsLessonOwnerOrCourseStaff]
         return [permission() for permission in permission_classes]

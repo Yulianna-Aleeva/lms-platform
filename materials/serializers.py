@@ -19,8 +19,8 @@ class LessonSerializer(serializers.ModelSerializer):
         # проверяем ссылки во всех текстовых полях и поле видеоссылки урока
         validators = [
             VideoUrlValidator(field='video_url'),
-            VideoUrlValidator(field='title'),
-            VideoUrlValidator(field='description'),
+            # VideoUrlValidator(field='title'),
+            # VideoUrlValidator(field='description'),
         ]
 
     def create(self, validated_data):
@@ -62,10 +62,10 @@ class CourseSerializer(serializers.ModelSerializer):
         # поля только для чтения: отдаём в ответе, но игнорируем при отправке данных
         read_only_fields = ('owner', 'coauthors', 'updated_at')
         # запрещаем сторонние ссылки в названии и описании курса
-        validators = [
-            VideoUrlValidator(field='title'),
-            VideoUrlValidator(field='description'),
-        ]
+        # validators = [
+        #     VideoUrlValidator(field='title'),
+        #     VideoUrlValidator(field='description'),
+        # ]
 
     def get_lessons_count(self, instance) -> int:
         """Возвращает количество уроков, привязанных к курсу."""

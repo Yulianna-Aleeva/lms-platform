@@ -40,34 +40,34 @@ class MaterialsAPITestCase(APITestCase):
         )
 
     def test_lesson_crud_owner(self):
-        """Тестирование полного CRUD уроков от имени владельца и разрешённых доменов."""
+        """Тестирование полного CRUD уроков от имени владельца и проверки только YouTube-ссылок."""
         self.client.force_authenticate(user=self.owner)
         list_url = reverse('materials:lesson_list')
 
-        # 1. Создание с разрешённой ссылкой rutube.ru
+        # 1. Создание с разрешённой ссылкой youtube.com
         data = {
             'title': 'Урок 2: Модели',
             'description': 'Описание второго урока',
-            'video_url': 'https://rutube.ru',
+            'video_url': 'https://youtube.com',
             'course': self.course.pk,
         }
         response = self.client.post(list_url, data)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Lesson.objects.count(), 2)
 
-        # Позитивный кейс: создание с разрешённой ссылкой vkvideo.ru
-        vk_data = {
-            'title': 'Урок 3: Сериализаторы',
-            'video_url': 'https://vkvideo.ru',
-            'course': self.course.pk,
-        }
-        vk_resp = self.client.post(list_url, vk_data)
-        self.assertEqual(vk_resp.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Lesson.objects.count(), 3)
+        # Запрещённые ссылки (rutube.ru / vkvideo.ru) возвращают 400
+        for bad_url in ('https://rutube.ru', 'https://vkvideo.ru'):
+            bad_resp = self.client.post(
+                list_url,
+                {'title': 'Невалидный урок', 'video_url': bad_url, 'course': self.course.pk},
+            )
+            self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn('video_url', bad_resp.data)
 
         # 2. Список с пагинацией (GET)
         response = self.client.get(list_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 3)
+        self.assertEqual(response.data['count'], 2)
 
         # 3. Просмотр одного урока (GET)
         detail_url = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
@@ -80,10 +80,10 @@ class MaterialsAPITestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['title'], 'Обновлённый урок 1')
 
-        # 5. Удаление урока (DELETE)
+        # 5. Удаление урока владельцем (DELETE -> 204)
         response = self.client.delete(detail_url)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertEqual(Lesson.objects.count(), 2)
+        self.assertEqual(Lesson.objects.count(), 1)
 
     def test_lesson_invalid_video_url(self):
         """Тестирование ошибки валидации при передаче запрещённой ссылки."""
@@ -174,6 +174,15 @@ class MaterialsAPITestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['message'], 'подписка удалена')
         self.assertFalse(Subscription.objects.filter(user=self.owner, course=self.course).exists())
+
+    def test_subscription_course_not_found(self):
+        """Тестирование возврата 404 при попытке подписки на несуществующий курс."""
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.post(
+            reverse('materials:subscription_toggle'),
+            {'course_id': 999999},
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_courses_crud_nested_lessons_and_coauthors(self):
         """Тестирование вывода lessons_count, вложенных уроков, CRUD курсов и соавторов."""
