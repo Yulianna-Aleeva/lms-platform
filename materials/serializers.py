@@ -5,7 +5,9 @@ from materials.models import Course, Lesson
 
 # === СЕРИАЛИЗАТОР УРОКА ===
 class LessonSerializer(serializers.ModelSerializer):
-    """Сериализатор для преобразования данных урока в JSON и обратно."""
+    """Сериализатор урока с поддержкой отметки соавторства при редактировании."""
+
+    is_coauthor = serializers.BooleanField(default=False, write_only=True, required=False)
 
     class Meta:
         model = Lesson
@@ -13,6 +15,22 @@ class LessonSerializer(serializers.ModelSerializer):
         fields = '__all__'
         # поля только для чтения: отдаём в ответе, но игнорируем при отправке данных
         read_only_fields = ('owner', 'contributors')
+
+    def update(self, instance, validated_data):
+        """Обновляет урок и фиксирует текущего редактора в соавторах только при включённой галочке."""
+        is_coauthor = validated_data.pop('is_coauthor', False)
+        lesson = super().update(instance, validated_data)
+
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+
+        if user and user.is_authenticated and lesson.owner != user:
+            if is_coauthor:
+                lesson.contributors.add(user)
+            else:
+                lesson.contributors.remove(user)
+
+        return lesson
 
 
 # === СЕРИАЛИЗАТОР КУРСА ===
@@ -31,6 +49,6 @@ class CourseSerializer(serializers.ModelSerializer):
         # поля только для чтения: отдаём в ответе, но игнорируем при отправке данных
         read_only_fields = ('owner', 'coauthors', 'updated_at')
 
-    def get_lessons_count(self, instance):
+    def get_lessons_count(self, instance) -> int:
         """Возвращает количество уроков, привязанных к курсу."""
         return instance.lessons.count()
