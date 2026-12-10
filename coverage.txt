@@ -1,0 +1,24 @@
+﻿Name                       Stmts   Miss  Cover
+----------------------------------------------
+materials\__init__.py          0      0   100%
+materials\admin.py            24      0   100%
+materials\apps.py              4      0   100%
+materials\models.py           36      3    92%
+materials\paginators.py        5      0   100%
+materials\permissions.py      17      0   100%
+materials\serializers.py      40      1    98%
+materials\tests.py           110      1    99%
+materials\urls.py              7      0   100%
+materials\validators.py       18      1    94%
+materials\views.py           105     22    79%
+users\__init__.py              0      0   100%
+users\admin.py                16      0   100%
+users\apps.py                  4      0   100%
+users\models.py               51      7    86%
+users\permissions.py           6      0   100%
+users\serializers.py          25      0   100%
+users\tests.py                63      0   100%
+users\urls.py                  5      0   100%
+users\views.py                29      1    97%
+----------------------------------------------
+TOTAL                        565     36    94%
