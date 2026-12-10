@@ -18,8 +18,10 @@ from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from materials.models import Course, Lesson
+from materials.models import Course, Lesson, Subscription
+from materials.paginators import MaterialsPagination
 from materials.permissions import (
     IsCourseOwner,
     IsCourseOwnerOrCoauthor,
@@ -35,6 +37,7 @@ class CourseViewSet(viewsets.ModelViewSet):
     """CRUD по курсам с разграничением прав (модератор, владелец, соавтор) и управлением командой."""
 
     serializer_class = CourseSerializer
+    pagination_class = MaterialsPagination
 
     def get_queryset(self):
         """Модератор видит все курсы; пользователь — только свои и те, где он соавтор."""
@@ -57,7 +60,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         if self.action == 'create':
             permission_classes = [IsAuthenticated, ~IsModer]
         elif self.action == 'destroy':
-            permission_classes = [IsAuthenticated, ~IsModer, IsCourseOwner]
+            permission_classes = [IsAuthenticated, (~IsModer), IsCourseOwner]
         elif self.action in ('update', 'partial_update', 'retrieve'):
             permission_classes = [IsAuthenticated, IsModer | IsCourseOwnerOrCoauthor]
         elif self.action in ('add_coauthor', 'remove_coauthor', 'transfer_ownership'):
@@ -73,7 +76,8 @@ class CourseViewSet(viewsets.ModelViewSet):
         user_id = request.data.get('user_id')
         coauthor = get_object_or_404(User, pk=user_id)
         course.coauthors.add(coauthor)
-        return Response({'detail': f'Пользователь {coauthor.email} добавлен в соавторы курса.'}, status=status.HTTP_200_OK)
+        return Response({'detail': f'Пользователь {coauthor.email} добавлен в соавторы курса.'},
+                        status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def remove_coauthor(self, request, pk=None):
@@ -82,7 +86,8 @@ class CourseViewSet(viewsets.ModelViewSet):
         user_id = request.data.get('user_id')
         coauthor = get_object_or_404(User, pk=user_id)
         course.coauthors.remove(coauthor)
-        return Response({'detail': f'Пользователь {coauthor.email} удалён из соавторов курса.'}, status=status.HTTP_200_OK)
+        return Response({'detail': f'Пользователь {coauthor.email} удалён из соавторов курса.'},
+                        status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def transfer_ownership(self, request, pk=None):
@@ -108,6 +113,7 @@ class LessonListCreateAPIView(generics.ListCreateAPIView):
     """GET — список доступных уроков, POST — создание нового (запрещено модераторам)."""
 
     serializer_class = LessonSerializer
+    pagination_class = MaterialsPagination
 
     def get_queryset(self):
         """Модератор видит все уроки; пользователь — свои или уроки своих/соавторских курсов."""
@@ -144,7 +150,30 @@ class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
     def get_permissions(self):
         """Модератор может просматривать и редактировать урок, но не удалять."""
         if self.request.method == 'DELETE':
-            permission_classes = [IsAuthenticated, ~IsModer, IsLessonOwnerOrCourseStaff]
+            permission_classes = [IsAuthenticated, (~IsModer), IsLessonOwnerOrCourseStaff]
         else:
             permission_classes = [IsAuthenticated, IsModer | IsLessonOwnerOrCourseStaff]
         return [permission() for permission in permission_classes]
+
+
+# === ПОДПИСКА НА ОБНОВЛЕНИЯ КУРСА ===
+class SubscriptionAPIView(APIView):
+    """Установка или удаление подписки текущего пользователя на обновления курса."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, *args, **kwargs):
+        user = self.request.user
+        course_id = self.request.data.get('course_id')
+        course_item = get_object_or_404(Course, pk=course_id)
+
+        subs_item = Subscription.objects.filter(user=user, course=course_item)
+
+        if subs_item.exists():
+            subs_item.delete()
+            message = 'подписка удалена'
+        else:
+            Subscription.objects.create(user=user, course=course_item)
+            message = 'подписка добавлена'
+
+        return Response({'message': message})

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from materials.models import Course, Lesson
+from materials.models import Course, Lesson, Subscription
 
 
 # === АДМИН-ПАНЕЛЬ КУРСОВ ===
@@ -39,3 +39,14 @@ class LessonAdmin(admin.ModelAdmin):
     search_fields = ('title', 'description')
     # клик по названию открывает страницу урока
     list_display_links = ('title',)
+
+
+# === АДМИН-ПАНЕЛЬ ПОДПИСОК ===
+@admin.register(Subscription)
+class SubscriptionAdmin(admin.ModelAdmin):
+    """Настройка отображения подписок пользователей на курсы в админ-панели."""
+
+    list_display = ('id', 'user', 'course')
+    list_select_related = ('user', 'course')
+    list_filter = ('course',)
+    search_fields = ('user__email', 'course__title')

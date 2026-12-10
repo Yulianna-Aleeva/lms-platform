@@ -1,5 +1,6 @@
 asgiref==3.12.1
 attrs==26.1.0
+coverage==7.16.2
 Django==5.2.20
 django-extensions==4.1
 django-filter==24.3
