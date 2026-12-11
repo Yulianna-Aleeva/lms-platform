@@ -165,3 +165,24 @@ class UsersAPITestCase(APITestCase):
         # Проверяем, что статус синхронизировался в БД
         payment = Payment.objects.get(pk=payment_id)
         self.assertEqual(payment.payment_status, 'paid')
+
+    def test_deactivate_inactive_users_task(self):
+        """Тестирование периодической задачи блокировки пользователей, не входивших более 30 дней."""
+        from users.tasks import deactivate_inactive_users
+
+        now = timezone.now()
+        # Пользователь 1 входил 35 дней назад -> должен быть заблокирован
+        self.user.last_login = now - timedelta(days=35)
+        self.user.save(update_fields=['last_login'])
+
+        # Пользователь 2 входил 5 дней назад -> должен остаться активным
+        self.other_user.last_login = now - timedelta(days=5)
+        self.other_user.save(update_fields=['last_login'])
+
+        deactivated_count = deactivate_inactive_users()
+        self.assertEqual(deactivated_count, 1)
+
+        self.user.refresh_from_db()
+        self.other_user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+        self.assertTrue(self.other_user.is_active)

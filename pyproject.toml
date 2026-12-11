@@ -5,7 +5,7 @@ description = "LMS-платформа для онлайн-обучения и р
 authors = [
  {name = "Yulianna-Aleeva",email = "89673838388@mail.ru"}
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.10,<4.0"
 
 [tool.poetry]
 package-mode = false
@@ -21,6 +21,12 @@ drf-spectacular = "^0.30.0"
 djangorestframework-simplejwt = "^5.3"
 django-cors-headers = "^4.4"
 stripe = "^11.0"
+celery = "5.4.0"
+redis = "5.2.1"
+django-celery-beat = "^2.7"
+eventlet = "^0.37"
+packaging = "^26.4"
+kombu = "5.4.2"
 
 [dependency-groups]
 dev = [
