@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.urls import reverse
 from django.utils import timezone
@@ -11,7 +12,7 @@ from users.models import Payment, User
 
 # === ТЕСТЫ ПОЛЬЗОВАТЕЛЕЙ, АВТОРИЗАЦИИ И ПЛАТЕЖЕЙ ===
 class UsersAPITestCase(APITestCase):
-    """Тестирование регистрации, JWT-токенов, приватного/публичного профиля и платежей."""
+    """Тестирование регистрации, JWT-токенов, приватного/публичного профиля, платежей и Stripe."""
 
     def setUp(self):
         self.user = User.objects.create_user(
@@ -123,3 +124,44 @@ class UsersAPITestCase(APITestCase):
             [item['id'] for item in desc_resp.data],
             [self.payment_lesson.pk, self.payment_course.pk],
         )
+
+    @patch('users.services.stripe.checkout.Session.retrieve')
+    @patch('users.services.stripe.checkout.Session.create')
+    @patch('users.services.stripe.Price.create')
+    @patch('users.services.stripe.Product.create')
+    def test_stripe_payment_create_and_status(self, mock_product, mock_price, mock_session, mock_retrieve):
+        """Тестирование создания платежа через Stripe, перевода в копейки и проверки статуса."""
+        mock_product.return_value = {'id': 'prod_test_123'}
+        mock_price.return_value = {'id': 'price_test_123'}
+        mock_session.return_value = {'id': 'cs_test_123', 'url': 'https://stripe.com'}
+        mock_retrieve.return_value = {'payment_status': 'paid'}
+
+        self.client.force_authenticate(user=self.user)
+        create_url = reverse('users:payment_create')
+
+        # 1. Ошибка валидации: не передан ни курс, ни урок
+        bad_resp = self.client.post(create_url, {'amount': '5000.00'})
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Успешное создание платежа за курс
+        response = self.client.post(
+            create_url,
+            {'paid_course': self.course.pk, 'amount': '5000.00', 'payment_method': 'transfer'},
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['stripe_session_id'], 'cs_test_123')
+        self.assertIn('https://stripe.com', response.data['payment_link'])
+
+        # Проверяем, что сумма передана в Stripe в копейках (5000 * 100)
+        mock_price.assert_called_once_with(currency='rub', unit_amount=500000, product='prod_test_123')
+
+        # 3. Проверка статуса платежа через Stripe (доп. задание *)
+        payment_id = response.data['id']
+        status_url = reverse('users:payment_status', kwargs={'pk': payment_id})
+        status_resp = self.client.get(status_url)
+        self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(status_resp.data['payment_status'], 'paid')
+
+        # Проверяем, что статус синхронизировался в БД
+        payment = Payment.objects.get(pk=payment_id)
+        self.assertEqual(payment.payment_status, 'paid')
