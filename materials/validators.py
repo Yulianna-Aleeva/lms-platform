@@ -4,13 +4,12 @@ from urllib.parse import urlparse
 from rest_framework import serializers
 
 # === РАЗРЕШЁННЫЕ ДОМЕНЫ ДЛЯ ССЫЛОК ===
-# добавляем актуальные видеохостинги
 ALLOWED_DOMAINS = (
     'youtube.com',
     'youtu.be',
-    'rutube.ru',
-    'vkvideo.ru',
-    'vk.com',
+    # 'rutube.ru',
+    # 'vkvideo.ru',
+    # 'vk.com',
 )
 
 
@@ -35,5 +34,6 @@ class VideoUrlValidator:
             domain = urlparse(url).netloc.lower().removeprefix('www.')
             if domain not in ALLOWED_DOMAINS:
                 raise serializers.ValidationError(
-                    {self.field: 'Разрешены ссылки только на youtube.com, rutube.ru или vkvideo.ru.'}
+                # {self.field: 'Разрешены ссылки только на youtube.com, rutube.ru или vkvideo.ru.'}
+                {self.field: 'Разрешены ссылки только на youtube.com.'}
                 )

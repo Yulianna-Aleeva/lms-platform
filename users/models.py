@@ -116,8 +116,37 @@ class Payment(models.Model):
     payment_method = models.CharField(
         max_length=20,
         choices=PAYMENT_METHOD_CHOICES,
+        default='transfer',
         verbose_name='Способ оплаты',
     )
+    # === ПОЛЯ ИНТЕГРАЦИИ СО STRIPE ===
+    stripe_session_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True,
+        verbose_name='ID сессии Stripe',
+    )
+    payment_link = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name='Ссылка на оплату',
+    )
+    payment_status = models.CharField(
+        max_length=50,
+        default='unpaid',
+        verbose_name='Статус оплаты',
+    )
+
+    class Meta:
+        verbose_name = 'Платёж'
+        verbose_name_plural = 'Платежи'
+        ordering = ('-payment_date',)
+
+    def __str__(self):
+        target = self.paid_course or self.paid_lesson or 'Без привязки'
+        return f'{self.user} — {target} ({self.amount})'
+
 
     class Meta:
         verbose_name = 'Платёж'

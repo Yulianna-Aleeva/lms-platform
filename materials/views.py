@@ -14,12 +14,14 @@ API-представления (контроллеры) для курсов и �
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from datetime import timedelta
 from materials.models import Course, Lesson, Subscription
 from materials.paginators import MaterialsPagination
 from materials.permissions import (
@@ -29,6 +31,7 @@ from materials.permissions import (
     IsModer,
 )
 from materials.serializers import CourseSerializer, LessonSerializer
+from materials.tasks import send_course_update_email
 from users.models import User
 
 
@@ -55,12 +58,20 @@ class CourseViewSet(viewsets.ModelViewSet):
         """Привязываем создаваемый курс к текущему авторизованному пользователю."""
         serializer.save(owner=self.request.user)
 
+    def perform_update(self, serializer):
+        """После обновления курса запускает рассылку, если курс не обновлялся более 4 часов."""
+        previous_updated_at = serializer.instance.updated_at
+        course = serializer.save()
+
+        if timezone.now() - previous_updated_at > timedelta(hours=4):
+            send_course_update_email.delay(course.pk)
+
     def get_permissions(self):
         """Настраиваем права доступа отдельно для каждого действия (action)."""
         if self.action == 'create':
             permission_classes = [IsAuthenticated, ~IsModer]
         elif self.action == 'destroy':
-            permission_classes = [IsAuthenticated, (~IsModer), IsCourseOwner]
+            permission_classes = [IsAuthenticated, IsCourseOwner]
         elif self.action in ('update', 'partial_update', 'retrieve'):
             permission_classes = [IsAuthenticated, IsModer | IsCourseOwnerOrCoauthor]
         elif self.action in ('add_coauthor', 'remove_coauthor', 'transfer_ownership'):
@@ -147,10 +158,19 @@ class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Lesson.objects.select_related('course', 'owner').prefetch_related('contributors')
     serializer_class = LessonSerializer
 
+    def perform_update(self, serializer):
+        """При обновлении урока уведомляет подписчиков курса, если курс не обновлялся более 4 часов."""
+        lesson = serializer.save()
+        course = lesson.course
+
+        if timezone.now() - course.updated_at > timedelta(hours=4):
+            course.save(update_fields=['updated_at'])
+            send_course_update_email.delay(course.pk)
+
     def get_permissions(self):
         """Модератор может просматривать и редактировать урок, но не удалять."""
         if self.request.method == 'DELETE':
-            permission_classes = [IsAuthenticated, (~IsModer), IsLessonOwnerOrCourseStaff]
+            permission_classes = [IsAuthenticated, IsLessonOwnerOrCourseStaff]
         else:
             permission_classes = [IsAuthenticated, IsModer | IsLessonOwnerOrCourseStaff]
         return [permission() for permission in permission_classes]

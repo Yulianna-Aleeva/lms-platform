@@ -5,31 +5,93 @@ LMS-платформа для онлайн-обучения и размещен�
 **L·M·S** — *Lumen Mentis Seminarium* — «Там, где разум находит свет»  
 **N·X** — *Novum Xenium* — «Дар каждому гостю»
 
+## Технологический стек
+
+* **Backend:** Python 3.10+, Django 5.x, Django REST Framework
+* **База данных:** PostgreSQL
+* **Авторизация и безопасность:** JWT (`djangorestframework-simplejwt`), CORS (`django-cors-headers`),
+  разграничение прав доступа (владельцы, соавторы, модераторы)
+* **Интеграции и инструменты:** Stripe API (`stripe`), фоновые и периодические задачи (`Celery`, `Redis`,
+  `django-celery-beat`), фильтрация (`django-filter`), документация OpenAPI (`drf-spectacular`), тестирование
+  (`coverage`)
+
 ## Быстрый запуск
 
 1. Клонируйте репозиторий: `git clone https://github.com/Yulianna-Aleeva/lms-platform.git`
-2. Установите зависимости: `poetry install && poetry shell`
-3. Настройте файл окружения `.env` на основе [.env.example](.env.example).
-4. Выполните миграции и создайте суперпользователя: `python manage.py migrate` и `python manage.py createsuperuser`.
-5. Запустите сервер: `python manage.py runserver`.
+2. Установите зависимости: `poetry install` и активируйте окружение `poetry env activate` (или через
+   `pip install -r requirements.txt`).
+3. Создайте файл `.env` в корне проекта по шаблону [.env.example](.env.example) (список переменных см. в разделе ниже).
+4. Выполните миграции и загрузите базовые фикстуры (при необходимости):
+   ```sh
+   python manage.py migrate
+   python manage.py loaddata users/fixtures/groups.json
+   python manage.py loaddata users/fixtures/payments.json
+   ```
+5. Создайте суперпользователя: `python manage.py createsuperuser`
+6. Запустите сервер: `python manage.py runserver`.
+
+## Переменные окружения (.env)
+
+* `SECRET_KEY`, `DEBUG` — секретный ключ и режим отладки Django.
+* `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` — параметры подключения к PostgreSQL.
+* `STRIPE_API_KEY` — секретный ключ платёжной системы Stripe.
+* `REDIS_LOCATION` — адрес Redis для брокера сообщений и результатов Celery.
+* `CORS_ALLOWED_ORIGIN` — разрешённый источник фронтенда для CORS и редиректа после оплаты.
+* `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` — параметры SMTP-сервера для
+  отправки писем.
+
+## Запуск фоновых и периодических задач (Celery)
+
+При запущенном брокере Redis выполните в отдельных терминалах:
+
+`celery -A config worker -l INFO`
+
+`celery -A config beat -l INFO`
+
+*(Для запуска воркера на Windows используйте пул `solo`: `celery -A config worker -l INFO --pool=solo`).*
 
 ## Эндпоинты API
 
-Базовый адрес: `http://127.0.0.1:8000`
+Базовый адрес локального сервера: `http://127.0.0.1:8000`
 
-| Метод                           | Путь                 | Описание                                        |
-|:--------------------------------|:---------------------|:------------------------------------------------|
-| `GET`                           | `/admin/`            | Административная панель Django                  |
-| `GET`                           | `/api/`              | Корень API (`Api Root`)                         |
-| `GET`                           | `/api/docs/`         | Интерактивная документация Swagger UI           |
-| `GET`                           | `/api/redoc/`        | Документация API в формате ReDoc                |
-| `GET`                           | `/api/schema/`       | Схема OpenAPI (YAML/JSON)                       |
-| `GET`, `POST`                   | `/api/courses/`      | Список курсов (с уроками) и создание курса      |
-| `GET`, `PUT`, `PATCH`, `DELETE` | `/api/courses/<id>/` | Детальная карточка, обновление и удаление курса |
-| `GET`, `POST`                   | `/api/lessons/`      | Список всех уроков и создание нового урока      |
-| `GET`, `PUT`, `PATCH`, `DELETE` | `/api/lessons/<id>/` | Детальная карточка, обновление и удаление урока |
-| `GET`, `PUT`, `PATCH`           | `/api/users/<id>/`   | Просмотр и редактирование профиля пользователя  |
-| `GET`                           | `/api/payments/`     | Список платежей с фильтрацией и сортировкой     |
+| Метод                           | Путь                                    | Описание                                                        |
+|:--------------------------------|:----------------------------------------|:----------------------------------------------------------------|
+| `GET`                           | `/admin/`                               | Административная панель Django                                  |
+| `GET`                           | `/api/`                                 | Корень API (`Api Root`)                                         |
+| `GET`                           | `/api/docs/`                            | Интерактивная документация Swagger UI                           |
+| `GET`                           | `/api/redoc/`                           | Документация API в формате ReDoc                                |
+| `GET`                           | `/api/schema/`                          | Схема OpenAPI (YAML/JSON)                                       |
+| `POST`                          | `/api/users/register/`                  | Регистрация нового пользователя                                 |
+| `POST`                          | `/api/users/token/`                     | Получение пары JWT-токенов (`access` и `refresh`)               |
+| `POST`                          | `/api/users/token/refresh/`             | Обновление `access`-токена по `refresh`-токену                  |
+| `GET`                           | `/api/users/`                           | Список пользователей (публичная информация)                     |
+| `GET`, `PUT`, `PATCH`, `DELETE` | `/api/users/<id>/`                      | Просмотр профиля; редактирование и удаление своего профиля      |
+| `GET`, `POST`                   | `/api/courses/`                         | Список курсов (с уроками и признаком подписки) и создание курса |
+| `GET`, `PUT`, `PATCH`, `DELETE` | `/api/courses/<id>/`                    | Детальная карточка, обновление и удаление курса                 |
+| `POST`                          | `/api/courses/<id>/add_coauthor/`       | Добавление соавтора курса                                       |
+| `POST`                          | `/api/courses/<id>/remove_coauthor/`    | Удаление соавтора курса                                         |
+| `POST`                          | `/api/courses/<id>/transfer_ownership/` | Передача прав главного автора курса соавтору                    |
+| `GET`, `POST`                   | `/api/lessons/`                         | Список доступных уроков и создание нового урока                 |
+| `GET`, `PUT`, `PATCH`, `DELETE` | `/api/lessons/<id>/`                    | Детальная карточка, обновление и удаление урока                 |
+| `POST`                          | `/api/subscriptions/`                   | Установка или снятие подписки на обновления курса               |
+| `GET`                           | `/api/payments/`                        | Список платежей с фильтрацией и сортировкой                     |
+| `POST`                          | `/api/payments/create/`                 | Создание платежа и получение ссылки на оплату Stripe            |
+| `GET`                           | `/api/payments/<id>/status/`            | Проверка статуса оплаты сессии в Stripe                         |
+
+## Тестирование и покрытие
+
+Обычный запуск тестов:
+
+```sh
+python manage.py test
+```
+
+Запуск тестов с замером покрытия кода (`coverage`):
+
+```sh
+coverage run --source='.' --omit='*/migrations/*,manage.py,config/*' manage.py test
+coverage report -m
+```
 
 ## Лицензия
 

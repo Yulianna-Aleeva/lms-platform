@@ -1,8 +1,12 @@
 from django.contrib.auth.models import Group
 from django.urls import reverse
+from django.utils import timezone
+
 from rest_framework import status
 from rest_framework.test import APITestCase
+from unittest.mock import patch
 
+from datetime import timedelta
 from materials.models import Course, Lesson, Subscription
 from users.models import User
 
@@ -36,34 +40,34 @@ class MaterialsAPITestCase(APITestCase):
         )
 
     def test_lesson_crud_owner(self):
-        """Тестирование полного CRUD уроков от имени владельца и разрешённых доменов."""
+        """Тестирование полного CRUD уроков от имени владельца и проверки только YouTube-ссылок."""
         self.client.force_authenticate(user=self.owner)
         list_url = reverse('materials:lesson_list')
 
-        # 1. Создание с разрешённой ссылкой rutube.ru
+        # 1. Создание с разрешённой ссылкой youtube.com
         data = {
             'title': 'Урок 2: Модели',
             'description': 'Описание второго урока',
-            'video_url': 'https://rutube.ru',
+            'video_url': 'https://youtube.com',
             'course': self.course.pk,
         }
         response = self.client.post(list_url, data)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Lesson.objects.count(), 2)
 
-        # Позитивный кейс: создание с разрешённой ссылкой vkvideo.ru
-        vk_data = {
-            'title': 'Урок 3: Сериализаторы',
-            'video_url': 'https://vkvideo.ru',
-            'course': self.course.pk,
-        }
-        vk_resp = self.client.post(list_url, vk_data)
-        self.assertEqual(vk_resp.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Lesson.objects.count(), 3)
+        # Запрещённые ссылки (rutube.ru / vkvideo.ru) возвращают 400
+        for bad_url in ('https://rutube.ru', 'https://vkvideo.ru'):
+            bad_resp = self.client.post(
+                list_url,
+                {'title': 'Невалидный урок', 'video_url': bad_url, 'course': self.course.pk},
+            )
+            self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn('video_url', bad_resp.data)
 
         # 2. Список с пагинацией (GET)
         response = self.client.get(list_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 3)
+        self.assertEqual(response.data['count'], 2)
 
         # 3. Просмотр одного урока (GET)
         detail_url = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
@@ -76,10 +80,10 @@ class MaterialsAPITestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['title'], 'Обновлённый урок 1')
 
-        # 5. Удаление урока (DELETE)
+        # 5. Удаление урока владельцем (DELETE -> 204)
         response = self.client.delete(detail_url)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertEqual(Lesson.objects.count(), 2)
+        self.assertEqual(Lesson.objects.count(), 1)
 
     def test_lesson_invalid_video_url(self):
         """Тестирование ошибки валидации при передаче запрещённой ссылки."""
@@ -171,6 +175,15 @@ class MaterialsAPITestCase(APITestCase):
         self.assertEqual(response.data['message'], 'подписка удалена')
         self.assertFalse(Subscription.objects.filter(user=self.owner, course=self.course).exists())
 
+    def test_subscription_course_not_found(self):
+        """Тестирование возврата 404 при попытке подписки на несуществующий курс."""
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.post(
+            reverse('materials:subscription_toggle'),
+            {'course_id': 999999},
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_courses_crud_nested_lessons_and_coauthors(self):
         """Тестирование вывода lessons_count, вложенных уроков, CRUD курсов и соавторов."""
         self.client.force_authenticate(user=self.owner)
@@ -192,3 +205,30 @@ class MaterialsAPITestCase(APITestCase):
         add_url = reverse('materials:courses-add-coauthor', kwargs={'pk': new_course_id})
         response = self.client.post(add_url, {'user_id': self.other_user.pk})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    @patch('materials.views.send_course_update_email.delay')
+    def test_course_update_triggers_email_after_4_hours(self, mock_delay):
+        """Тестирование вызова рассылки только если курс не обновлялся более 4 часов."""
+        self.client.force_authenticate(user=self.owner)
+        course_url = reverse('materials:courses-detail', kwargs={'pk': self.course.pk})
+        lesson_url = reverse('materials:lesson_detail', kwargs={'pk': self.lesson.pk})
+
+        # 1. Курс только что создан (< 4 часов) — задача не вызывается
+        self.client.patch(course_url, {'title': 'Свежее обновление курса'})
+        mock_delay.assert_not_called()
+
+        # 2. Сдвигаем updated_at курса на 5 часов назад (> 4 часов) — задача вызывается
+        Course.objects.filter(pk=self.course.pk).update(updated_at=timezone.now() - timedelta(hours=5))
+        self.client.patch(lesson_url, {'title': 'Обновление урока спустя 5 часов'})
+        mock_delay.assert_called_once_with(self.course.pk)
+
+    def test_send_course_update_email_task(self):
+        """Тестирование самой Celery-задачи отправки писем подписчикам курса."""
+        from django.core import mail
+        from materials.tasks import send_course_update_email
+
+        Subscription.objects.create(user=self.other_user, course=self.course)
+        send_course_update_email(self.course.pk)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(self.other_user.email, mail.outbox[0].to)

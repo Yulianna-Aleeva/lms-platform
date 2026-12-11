@@ -1,6 +1,6 @@
 import os
 from datetime import timedelta
-
+from celery.schedules import crontab
 from dotenv import load_dotenv
 from pathlib import Path
 
@@ -24,6 +24,8 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'django_filters',
     'drf_spectacular',
+    'corsheaders',
+    'django_celery_beat',
     'users',
     'materials',
 ]
@@ -31,6 +33,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -117,3 +120,41 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
+
+# === НАСТРОЙКИ CORS ===
+CORS_ALLOWED_ORIGINS = [
+    os.getenv('CORS_ALLOWED_ORIGIN', 'http://localhost:8000'),
+]
+CSRF_TRUSTED_ORIGINS = [
+    os.getenv('CORS_ALLOWED_ORIGIN', 'http://localhost:8000'),
+]
+CORS_ALLOW_ALL_ORIGINS = False
+
+# === НАСТРОЙКИ ПЛАТЕЖНОЙ СИСТЕМЫ STRIPE ===
+STRIPE_API_KEY = os.getenv('STRIPE_API_KEY', '')
+
+# === НАСТРОЙКИ CELERY И REDIS ===
+CELERY_BROKER_URL = os.getenv('REDIS_LOCATION', 'redis://127.0.0.1:6379/1')
+CELERY_RESULT_BACKEND = os.getenv('REDIS_LOCATION', 'redis://127.0.0.1:6379/1')
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60
+
+# === РАСПИСАНИЕ ПЕРИОДИЧЕСКИХ ЗАДАЧ CELERY BEAT ===
+CELERY_BEAT_SCHEDULE = {
+    'deactivate-inactive-users': {
+        'task': 'users.tasks.deactivate_inactive_users',
+        'schedule': crontab(hour=0, minute=0),
+    },
+}
+
+# === НАСТРОЙКИ ОТПРАВКИ ПОЧТЫ (EMAIL) ===
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.yandex.ru')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', 465))
+EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'True') == 'True'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or 'noreply@lumenexus.local'
+
+if not EMAIL_HOST_PASSWORD:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
