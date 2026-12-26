@@ -1,0 +1,9 @@
+.venv
+.idea
+__pycache__
+.env
+.coverage
+.git
+.gitignore
+media/
+celerybeat-schedule*
