@@ -52,8 +52,8 @@ LMS-платформа для онлайн-обучения и размещен�
 
 * `SECRET_KEY`, `DEBUG` — секретный ключ и режим отладки Django.
 * `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` — параметры подключения к PostgreSQL.
-* `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` — параметры инициализации контейнера PostgreSQL 
-   (должны совпадать с `DB_NAME`, `DB_USER`, `DB_PASSWORD`).
+* `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` — параметры инициализации контейнера PostgreSQL
+  (должны совпадать с `DB_NAME`, `DB_USER`, `DB_PASSWORD`).
 * `STRIPE_API_KEY` — секретный ключ платёжной системы Stripe.
 * `REDIS_LOCATION` — адрес Redis для брокера сообщений и результатов Celery.
 * `CORS_ALLOWED_ORIGIN` — разрешённый источник фронтенда для CORS и редиректа после оплаты.
@@ -112,6 +112,18 @@ python manage.py test
 coverage run --source='.' --omit='*/migrations/*,manage.py,config/*' manage.py test
 coverage report -m
 ```
+
+## Деплой на сервер и CI/CD
+
+Проект развёрнут на облачном сервере Ubuntu через Docker Compose и Nginx с автоматическим пайплайном GitHub Actions.
+
+- **Сервер:** http://153.51.190.203/api/docs/
+- **Архитектура:**
+    - Nginx принимает трафик на порту 80, отдаёт статику и медиа, остальные запросы проксирует в контейнер Django.
+    - Файрвол ufw открывает только порты 22, 80 и 443; контейнеры перезапускаются автоматически.
+- **Автоматизация CI/CD:**
+    - При каждом `push` и `pull_request` поднимаются сервисы PostgreSQL и Redis и запускаются тесты.
+    - После успешного прохождения тестов пайплайн подключается к серверу по SSH и перезапускает контейнеры.
 
 ## Лицензия
 
