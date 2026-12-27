@@ -14,7 +14,7 @@ LMS-платформа для онлайн-обучения и размещен�
 * **Интеграции и инструменты:** Stripe API (`stripe`), фоновые и периодические задачи (`Celery`, `Redis`,
   `django-celery-beat`), фильтрация (`django-filter`), документация OpenAPI (`drf-spectacular`), тестирование
   (`coverage`)
-* **Контейнеризация:** Docker, Docker Compose
+* **Контейнеризация и CI/CD:** Docker, Docker Compose, Nginx, GitHub Actions
 
 ## Запуск через Docker
 
