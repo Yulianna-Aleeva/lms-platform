@@ -1,8 +1,10 @@
 services:
   web:
     build: .
+    restart: unless-stopped
     command: >
       sh -c "python manage.py migrate &&
+             python manage.py collectstatic --noinput &&
              python manage.py runserver 0.0.0.0:8000"
     env_file:
       - .env
@@ -10,8 +12,10 @@ services:
       - .:/app
       - static_volume:/app/static
       - media_volume:/app/media
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
+#    ports:
+#      - "8000:8000"
 
     depends_on:
       db:
@@ -22,6 +26,7 @@ services:
   db:
     # облегчённый образ
     image: postgres:16-alpine
+    restart: unless-stopped
     env_file:
       - .env
     expose:
@@ -29,7 +34,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -37,6 +42,7 @@ services:
   redis:
     # облегчённый образ
     image: redis:7-alpine
+    restart: unless-stopped
     expose:
       - "6379"
     volumes:
@@ -49,6 +55,7 @@ services:
 
   celery:
     build: .
+    restart: unless-stopped
     command: celery -A config worker -l INFO
     env_file:
       - .env
@@ -62,6 +69,7 @@ services:
 
   celery-beat:
     build: .
+    restart: unless-stopped
     command: celery -A config beat -l INFO
     env_file:
       - .env
@@ -72,6 +80,19 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  nginx:
+    # облегчённый образ
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro  # только для чтения
+      - static_volume:/app/static
+      - media_volume:/app/media
+    depends_on:
+      - web
 
 volumes:
   postgres_data:
